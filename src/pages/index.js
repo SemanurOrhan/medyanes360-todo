@@ -1,78 +1,308 @@
-import Image from "next/image";
-import { Geist, Geist_Mono } from "next/font/google";
+import React, { useState } from "react";
+// Inline Tailwind-styled SVG icons (no external icon library)
+const Icon = ({ className, children, ...props }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth="2"
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    className={className}
+    aria-hidden="true"
+    {...props}
+  >
+    {children}
+  </svg>
+);
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+const Search = (props) => (
+  <Icon {...props}>
+    <circle cx="11" cy="11" r="7" />
+    <line x1="21" y1="21" x2="16.65" y2="16.65" />
+  </Icon>
+);
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const Plus = (props) => (
+  <Icon {...props}>
+    <line x1="12" y1="5" x2="12" y2="19" />
+    <line x1="5" y1="12" x2="19" y2="12" />
+  </Icon>
+);
 
-export default function Home() {
+const X = (props) => (
+  <Icon {...props}>
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </Icon>
+);
+
+const Check = (props) => (
+  <Icon {...props}>
+    <polyline points="20 6 9 17 4 12" />
+  </Icon>
+);
+
+const Sparkles = ({ className, ...props }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    className={className}
+    fill="currentColor"
+    aria-hidden="true"
+    {...props}
+  >
+    <polygon points="12 3 13.8 8.2 19 10 13.8 11.8 12 17 10.2 11.8 5 10 10.2 8.2 12 3" />
+    <polygon points="5 4 5.8 6.6 8.5 7.5 5.8 8.4 5 11 4.2 8.4 1.5 7.5 4.2 6.6 5 4" />
+    <polygon points="19 13 19.7 15.1 21.8 15.8 19.7 16.5 19 18.6 18.3 16.5 16.2 15.8 18.3 15.1 19 13" />
+  </svg>
+);
+
+const Zap = ({ className, ...props }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    viewBox="0 0 24 24"
+    className={className}
+    fill="currentColor"
+    aria-hidden="true"
+    {...props}
+  >
+    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10" />
+  </svg>
+);
+
+const Clock = (props) => (
+  <Icon {...props}>
+    <circle cx="12" cy="12" r="9" />
+    <line x1="12" y1="7" x2="12" y2="12" />
+    <line x1="12" y1="12" x2="16" y2="14" />
+  </Icon>
+);
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+
+export default function TaskManagerDashboard() {
+  const [tasks, setTasks] = useState([
+    { id: "1", title: "Design new landing page", description: "Create a modern, responsive landing page with hero section and feature cards", status: "in-progress" },
+    { id: "2", title: "Implement authentication", description: "Set up user authentication with email and password using NextAuth", status: "todo" },
+    { id: "3", title: "Database schema design", description: "Design and implement the database schema for user data and tasks", status: "completed" },
+    { id: "4", title: "API endpoints development", description: "Create RESTful API endpoints for CRUD operations", status: "in-progress" },
+    { id: "5", title: "Write documentation", description: "Document the API endpoints and component usage", status: "todo" },
+    { id: "6", title: "Performance optimization", description: "Optimize bundle size and implement lazy loading", status: "completed" },
+  ]);
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingTask, setEditingTask] = useState(null);
+  const [toast, setToast] = useState(null);
+  const [errors, setErrors] = useState({});
+
+  const [formData, setFormData] = useState({ title: "", description: "", status: "todo" });
+
+  const filteredTasks = tasks.filter(
+    (task) => task.title.toLowerCase().includes(searchQuery.toLowerCase()) || task.description.toLowerCase().includes(searchQuery.toLowerCase())
+  );
+
+  const openModal = (task) => {
+    if (task) {
+      setEditingTask(task);
+      setFormData({ title: task.title, description: task.description, status: task.status });
+    } else {
+      setEditingTask(null);
+      setFormData({ title: "", description: "", status: "todo" });
+    }
+    setIsModalOpen(true);
+  };
+
+  const closeModal = () => {
+    setIsModalOpen(false);
+    setEditingTask(null);
+    setFormData({ title: "", description: "", status: "todo" });
+  };
+
+  const showToast = (message, type) => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    const nextErrors = {};
+    if (!formData.title.trim()) nextErrors.title = "Bu alanı doldurun";
+    if (!formData.status) nextErrors.status = "Bu alanı doldurun";
+    setErrors(nextErrors);
+    if (Object.keys(nextErrors).length) return;
+    if (editingTask) {
+      setTasks(tasks.map((t) => (t.id === editingTask.id ? { ...t, ...formData } : t)));
+      showToast("Görev başarıyla güncellendi", "success");
+    } else {
+      const newTask = { id: Date.now().toString(), ...formData };
+      setTasks([newTask, ...tasks]);
+      showToast("Görev başarıyla oluşturuldu", "success");
+    }
+    closeModal();
+  };
+
+  const deleteTask = (id) => {
+    setTasks(tasks.filter((t) => t.id !== id));
+    showToast("Görev silindi", "success");
+  };
+
   return (
-    <div
-      className={`${geistSans.className} ${geistMono.className} flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black`}
-    >
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the index.js file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
-          </p>
+  <div className="min-h-screen bg-linear-to-br from-background via-accent/20 to-background">
+      {/* Header */}
+  <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-card/80 backdrop-blur-xl supports-backdrop-filter:bg-card/60">
+        <div className="container mx-auto flex h-16 items-center px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <div className="animate-gradient glow-effect flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-primary via-secondary to-primary text-primary shadow-lg shadow-primary/30">
+              <Sparkles className="h-5 w-5 text-white" />
+            </div>
+            <h1 className="bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-xl font-bold tracking-tight text-transparent">
+              Medyanes 360 – Todo App
+            </h1>
+          </div>
         </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
+      </header>
+
+      {/* Main Content */}
+      <main className="container mx-auto px-4 py-8 sm:px-6 lg:px-8">
+        {/* Search and Action Bar */}
+        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="relative flex-1 sm:max-w-md">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary/60" />
+            <Input
+              type="text"
+              placeholder="Görev ara..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="h-11 rounded-2xl border-primary/20 bg-card pl-10 shadow-md shadow-primary/5 transition-all focus-visible:border-primary/40 focus-visible:shadow-lg focus-visible:shadow-primary/10"
             />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs/pages/getting-started?utm_source=create-next-app&utm_medium=default-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
+          </div>
+          <Button onClick={() => openModal()} className="animate-gradient h-11 gap-2 rounded-2xl bg-linear-to-r from-primary via-secondary to-primary px-6 font-semibold shadow-xl shadow-primary/40 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-primary/50">
+            <Plus className="h-4 w-4" />
+            Yeni Görev
+          </Button>
         </div>
+
+        {/* Task Grid */}
+        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {filteredTasks.map((task) => (
+            <div key={task.id} className="group relative overflow-hidden rounded-2xl border border-border/50 bg-card p-6 shadow-lg shadow-primary/5 transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-2xl hover:shadow-primary/20">
+              <div className="absolute left-0 right-0 top-0 h-1 bg-linear-to-r from-primary via-secondary to-primary opacity-0 transition-opacity group-hover:opacity-100" />
+
+              <div className="mb-4 flex items-start justify-between gap-3">
+                <h3 className="text-balance text-lg font-bold leading-snug text-foreground transition-colors group-hover:text-primary">
+                  {task.title}
+                </h3>
+                <button onClick={() => deleteTask(task.id)} className="rounded-lg p-1 opacity-0 transition-all hover:bg-destructive/10 group-hover:opacity-100" aria-label="Delete task">
+                  <X className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                </button>
+              </div>
+
+              <p className="mb-4 text-pretty text-sm leading-relaxed text-muted-foreground">{task.description}</p>
+
+              <div className="flex items-center justify-between">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold shadow-sm transition-all ${
+                    task.status === "todo"
+                      ? "bg-linear-to-r from-muted to-muted/80 text-muted-foreground"
+                      : task.status === "in-progress"
+                      ? "bg-linear-to-r from-primary/15 to-secondary/15 text-primary shadow-primary/20"
+                      : "bg-linear-to-r from-success/15 to-success/10 text-success shadow-success/20"
+                  }`}
+                >
+                  {task.status === "todo" && <Clock className="h-3 w-3" />}
+                  {task.status === "in-progress" && <Zap className="h-3 w-3" />}
+                  {task.status === "completed" && <Check className="h-3 w-3" />}
+                </span>
+                <Button variant="ghost" size="sm" onClick={() => openModal(task)} className="h-8 rounded-xl text-xs font-semibold text-primary hover:bg-linear-to-r hover:from-primary/10 hover:to-secondary/10">
+                  Düzenle
+                </Button>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {filteredTasks.length === 0 && (
+          <div className="flex min-h-[400px] flex-col items-center justify-center rounded-2xl border border-dashed border-primary/30 bg-linear-to-br from-accent/30 via-muted/30 to-accent/30 p-8">
+            <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-linear-to-br from-primary/20 to-secondary/20 shadow-lg shadow-primary/10">
+              <Search className="h-8 w-8 text-primary" />
+            </div>
+            <h3 className="mb-2 text-lg font-bold text-foreground">Görev bulunamadı</h3>
+            <p className="text-sm text-muted-foreground">{searchQuery ? "Aramanızı değiştirin" : "Başlamak için ilk görevinizi oluşturun"}</p>
+          </div>
+        )}
       </main>
+
+      {/* Task Modal */}
+      <Dialog open={isModalOpen} onOpenChange={setIsModalOpen}>
+        <DialogContent className="rounded-2xl border-primary/20 shadow-2xl">
+          <DialogHeader className="space-y-3">
+            <DialogTitle className="bg-linear-to-r from-primary to-secondary bg-clip-text text-xl font-bold text-transparent">
+              {editingTask ? "Görevi Düzenle" : "Yeni Görev Oluştur"}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-muted-foreground">
+              {editingTask ? "Görev detaylarını aşağıdan güncelleyin" : "Yeni görev oluşturmak için detayları doldurun"}
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSubmit} className="space-y-5 pt-4">
+            <div className="space-y-2">
+              <Label htmlFor="title" className="text-sm font-semibold text-foreground">Başlık</Label>
+              <Input
+                id="title"
+                value={formData.title}
+                onChange={(e) => { setFormData({ ...formData, title: e.target.value }); setErrors((p) => ({ ...p, title: undefined })); }}
+                placeholder="Görev başlığı girin"
+                className={`rounded-xl shadow-sm ${errors.title ? "border-destructive/60 ring-2 ring-destructive/10 focus-visible:border-destructive" : "border-primary/20 focus-visible:border-primary/40 focus-visible:shadow-md focus-visible:shadow-primary/10"}`}
+                aria-invalid={!!errors.title}
+              />
+              {errors.title && <p className="text-xs font-medium text-destructive">{errors.title}</p>}
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="description" className="text-sm font-semibold text-foreground">Açıklama</Label>
+              <Textarea id="description" value={formData.description} onChange={(e) => setFormData({ ...formData, description: e.target.value })} placeholder="Görev açıklaması girin" className="min-h-[100px] rounded-xl border-primary/20 shadow-sm focus-visible:border-primary/40 focus-visible:shadow-md focus-visible:shadow-primary/10" rows={4} />
+            </div>
+
+            <div className="space-y-2">
+              <Label htmlFor="status" className="text-sm font-semibold text-foreground">Durum</Label>
+              <Select value={formData.status} onValueChange={(value) => { setFormData({ ...formData, status: value }); setErrors((p) => ({ ...p, status: undefined })); }}>
+                <SelectTrigger id="status" aria-invalid={!!errors.status} className={`rounded-xl shadow-sm ${errors.status ? "border-destructive/60 ring-2 ring-destructive/10 focus-visible:border-destructive" : "border-primary/20 focus-visible:border-primary/40 focus-visible:shadow-md focus-visible:shadow-primary/10"}`}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todo">Yapılacak</SelectItem>
+                  <SelectItem value="in-progress">Devam ediyor</SelectItem>
+                  <SelectItem value="completed">Tamamlandı</SelectItem>
+                </SelectContent>
+              </Select>
+              {errors.status && <p className="text-xs font-medium text-destructive">{errors.status}</p>}
+            </div>
+
+            <div className="flex gap-3 pt-4">
+              <Button type="button" variant="outline" onClick={closeModal} className="flex-1 rounded-xl border-primary/20 bg-transparent font-semibold hover:bg-muted">İptal</Button>
+              <Button type="submit" className="animate-gradient flex-1 rounded-xl bg-linear-to-r from-primary via-secondary to-primary font-semibold shadow-lg shadow-primary/30 transition-all hover:scale-105 hover:shadow-xl hover:shadow-primary/40">
+                {editingTask ? "Güncelle" : "Görevi Oluştur"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {toast && (
+        <div className="fixed bottom-6 right-6 z-50">
+          <div className={`flex items-center gap-3 rounded-2xl px-6 py-4 font-semibold shadow-2xl ${toast.type === "success" ? "bg-linear-to-r from-success to-success/90 text-white shadow-success/30" : "bg-linear-to-r from-destructive to-destructive/90 text-white shadow-destructive/30"}`}>
+            {toast.type === "success" ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />}
+            <p>{toast.message}</p>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
