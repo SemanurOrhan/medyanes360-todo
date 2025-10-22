@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 // Inline Tailwind-styled SVG icons (no external icon library)
 const Icon = ({ className, children, ...props }) => (
   <svg
@@ -44,6 +44,14 @@ const Check = (props) => (
   </Icon>
 );
 
+// Simple spinner icon
+const Spinner = ({ className }) => (
+  <svg className={`animate-spin ${className}`} viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
+    <path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+  </svg>
+);
+
 const Sparkles = ({ className, ...props }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -85,16 +93,11 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { listTodos, createTodo, updateTodo, deleteTodo as apiDeleteTodo } from "@/lib/api/todos";
 
 export default function TaskManagerDashboard() {
-  const [tasks, setTasks] = useState([
-    { id: "1", title: "Design new landing page", description: "Create a modern, responsive landing page with hero section and feature cards", status: "in-progress" },
-    { id: "2", title: "Implement authentication", description: "Set up user authentication with email and password using NextAuth", status: "todo" },
-    { id: "3", title: "Database schema design", description: "Design and implement the database schema for user data and tasks", status: "completed" },
-    { id: "4", title: "API endpoints development", description: "Create RESTful API endpoints for CRUD operations", status: "in-progress" },
-    { id: "5", title: "Write documentation", description: "Document the API endpoints and component usage", status: "todo" },
-    { id: "6", title: "Performance optimization", description: "Optimize bundle size and implement lazy loading", status: "completed" },
-  ]);
+  const [tasks, setTasks] = useState([]);
+  const [loading, setLoading] = useState(false);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -103,10 +106,43 @@ export default function TaskManagerDashboard() {
   const [errors, setErrors] = useState({});
 
   const [formData, setFormData] = useState({ title: "", description: "", status: "todo" });
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingIds, setDeletingIds] = useState(new Set());
+  const [filterStatus, setFilterStatus] = useState("all");
 
-  const filteredTasks = tasks.filter(
-    (task) => task.title.toLowerCase().includes(searchQuery.toLowerCase()) || task.description.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Load from API
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      setLoading(true);
+      try {
+        const items = await listTodos();
+        if (mounted) setTasks(items);
+      } catch (e) {
+        showToast(e.message || "Görevler yüklenemedi", "error");
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => { mounted = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const handle = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const items = await listTodos({ q: searchQuery || undefined, status: filterStatus === 'all' ? undefined : filterStatus });
+        if (active) setTasks(items);
+      } catch (e) {
+        if (active) showToast(e.message || "Görevler yüklenemedi", "error");
+      } finally {
+        if (active) setLoading(false);
+      }
+    }, 300);
+    return () => { active = false; clearTimeout(handle); };
+  }, [searchQuery, filterStatus]);
+  const filteredTasks = tasks; // Sunucu tarafında filtreleme kullanılıyor
 
   const openModal = (task) => {
     if (task) {
@@ -130,40 +166,54 @@ export default function TaskManagerDashboard() {
     setTimeout(() => setToast(null), 3000);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const nextErrors = {};
     if (!formData.title.trim()) nextErrors.title = "Bu alanı doldurun";
     if (!formData.status) nextErrors.status = "Bu alanı doldurun";
     setErrors(nextErrors);
     if (Object.keys(nextErrors).length) return;
-    if (editingTask) {
-      setTasks(tasks.map((t) => (t.id === editingTask.id ? { ...t, ...formData } : t)));
-      showToast("Görev başarıyla güncellendi", "success");
-    } else {
-      const newTask = { id: Date.now().toString(), ...formData };
-      setTasks([newTask, ...tasks]);
-      showToast("Görev başarıyla oluşturuldu", "success");
+    try {
+      if (editingTask) {
+        const updated = await updateTodo(editingTask.id, formData);
+        setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+        showToast("Görev başarıyla güncellendi", "success");
+      } else {
+        const created = await createTodo(formData);
+        setTasks((prev) => [created, ...prev]);
+        showToast("Görev başarıyla oluşturuldu", "success");
+      }
+    } catch (e) {
+      showToast(e.message || "İşlem başarısız", "error");
+      return; // modal açık kalsın ki kullanıcı düzeltsin
     }
     closeModal();
   };
 
   const deleteTask = (id) => {
-    setTasks(tasks.filter((t) => t.id !== id));
-    showToast("Görev silindi", "success");
+    // Optimistic remove
+    const prev = tasks;
+    setTasks((p) => p.filter((t) => t.id !== id));
+    setDeletingIds((s) => new Set([...s, id]));
+    apiDeleteTodo(id)
+      .then(() => showToast("Görev silindi", "success"))
+      .catch((e) => {
+        setTasks(prev); // rollback
+        showToast(e.message || "Silme başarısız", "error");
+      })
+      .finally(() => setDeletingIds((s) => { const n = new Set(s); n.delete(id); return n; }));
   };
 
   return (
-  <div className="min-h-screen bg-linear-to-br from-background via-accent/20 to-background">
+    <div className="min-h-screen bg-linear-to-br from-background via-accent/20 to-background">
       {/* Header */}
-  <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-card/80 backdrop-blur-xl supports-backdrop-filter:bg-card/60">
+      <header className="sticky top-0 z-50 w-full border-b border-border/50 bg-card/80 backdrop-blur-xl supports-backdrop-filter:bg-card/60">
         <div className="container mx-auto flex h-16 items-center px-4 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             <div className="animate-gradient glow-effect flex h-10 w-10 items-center justify-center rounded-2xl bg-linear-to-br from-primary via-secondary to-primary text-primary shadow-lg shadow-primary/30">
-              <Sparkles className="h-5 w-5 text-white" />
             </div>
             <h1 className="bg-linear-to-r from-primary via-secondary to-primary bg-clip-text text-xl font-bold tracking-tight text-transparent">
-              Medyanes 360 – Todo App
+              Medyanes 360 – Todo APP
             </h1>
           </div>
         </div>
@@ -183,6 +233,19 @@ export default function TaskManagerDashboard() {
               className="h-11 rounded-2xl border-primary/20 bg-card pl-10 shadow-md shadow-primary/5 transition-all focus-visible:border-primary/40 focus-visible:shadow-lg focus-visible:shadow-primary/10"
             />
           </div>
+          <div className="sm:w-56">
+            <Select value={filterStatus} onValueChange={setFilterStatus}>
+              <SelectTrigger id="filter-status" className="rounded-2xl border-primary/20 shadow-md">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Hepsi</SelectItem>
+                <SelectItem value="todo">Yapılacak</SelectItem>
+                <SelectItem value="in-progress">Devam ediyor</SelectItem>
+                <SelectItem value="completed">Tamamlandı</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <Button onClick={() => openModal()} className="animate-gradient h-11 gap-2 rounded-2xl bg-linear-to-r from-primary via-secondary to-primary px-6 font-semibold shadow-xl shadow-primary/40 transition-all hover:scale-105 hover:shadow-2xl hover:shadow-primary/50">
             <Plus className="h-4 w-4" />
             Yeni Görev
@@ -191,6 +254,9 @@ export default function TaskManagerDashboard() {
 
         {/* Task Grid */}
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {loading && tasks.length === 0 && (
+            <div className="col-span-full rounded-2xl border border-border/50 bg-card p-8 text-sm text-muted-foreground">Yükleniyor...</div>
+          )}
           {filteredTasks.map((task) => (
             <div key={task.id} className="group relative overflow-hidden rounded-2xl border border-border/50 bg-card p-6 shadow-lg shadow-primary/5 transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-2xl hover:shadow-primary/20">
               <div className="absolute left-0 right-0 top-0 h-1 bg-linear-to-r from-primary via-secondary to-primary opacity-0 transition-opacity group-hover:opacity-100" />
@@ -199,8 +265,8 @@ export default function TaskManagerDashboard() {
                 <h3 className="text-balance text-lg font-bold leading-snug text-foreground transition-colors group-hover:text-primary">
                   {task.title}
                 </h3>
-                <button onClick={() => deleteTask(task.id)} className="rounded-lg p-1 opacity-0 transition-all hover:bg-destructive/10 group-hover:opacity-100" aria-label="Delete task">
-                  <X className="h-4 w-4 text-muted-foreground hover:text-destructive" />
+                <button onClick={() => deleteTask(task.id)} disabled={deletingIds.has(task.id)} className="rounded-lg p-1 opacity-0 transition-all hover:bg-destructive/10 group-hover:opacity-100 disabled:cursor-not-allowed disabled:opacity-60" aria-label="Delete task">
+                  {deletingIds.has(task.id) ? <Spinner className="h-4 w-4 text-muted-foreground" /> : <X className="h-4 w-4 text-muted-foreground hover:text-destructive" />}
                 </button>
               </div>
 
@@ -286,9 +352,13 @@ export default function TaskManagerDashboard() {
             </div>
 
             <div className="flex gap-3 pt-4">
-              <Button type="button" variant="outline" onClick={closeModal} className="flex-1 rounded-xl border-primary/20 bg-transparent font-semibold hover:bg-muted">İptal</Button>
-              <Button type="submit" className="animate-gradient flex-1 rounded-xl bg-linear-to-r from-primary via-secondary to-primary font-semibold shadow-lg shadow-primary/30 transition-all hover:scale-105 hover:shadow-xl hover:shadow-primary/40">
-                {editingTask ? "Güncelle" : "Görevi Oluştur"}
+              <Button type="button" variant="outline" onClick={closeModal} className="flex-1 rounded-xl border-primary/20 bg-transparent font-semibold hover:bg-muted" disabled={isSubmitting}>İptal</Button>
+              <Button type="submit" disabled={isSubmitting} className="animate-gradient flex-1 rounded-xl bg-linear-to-r from-primary via-secondary to-primary font-semibold shadow-lg shadow-primary/30 transition-all hover:scale-105 hover:shadow-xl hover:shadow-primary/40 disabled:opacity-70 disabled:hover:scale-100">
+                {isSubmitting ? (
+                  <span className="inline-flex items-center gap-2"><Spinner className="h-4 w-4" /> Kaydediliyor...</span>
+                ) : (
+                  editingTask ? "Güncelle" : "Görevi Oluştur"
+                )}
               </Button>
             </div>
           </form>
